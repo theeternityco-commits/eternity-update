@@ -292,6 +292,10 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         .notice-points { margin: 14px 0 0; padding: 0 0 0 20px; max-height: 32vh; overflow-y: auto; font-size: 16px; line-height: 1.6; }
         .notice-points li { margin-bottom: 8px; }
         .notice-ok { margin-top: 12px; padding: 18px 60px; border: 0; background: transparent; color: #fff; font-size: 20px; font-weight: bold; cursor: pointer; }
+        .notice-btns { display: flex; gap: 14px; width: 100%; max-width: 520px; margin-top: 16px; }
+        .notice-btns button { flex: 1; padding: 18px 10px; border: 2px solid #fff; font-size: 20px; font-weight: bold; cursor: pointer; }
+        .notice-btns .notice-close { background: transparent; color: #fff; }
+        .notice-btns .notice-update { background: #fff; color: #000; }
 
         .btn-menu-new {
             padding: 15px; border-radius: 16px; border: 2px solid #5a5a5a;
@@ -1425,11 +1429,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             ]
         };
         let updateNoticeDone = false;
-        function showUpdateNotice() {
-            if (!UPDATE_NOTICE || updateNoticeDone) return;
-            try { if (localStorage.getItem('updateNoticeSeen') === UPDATE_NOTICE.id) return; } catch (e) {}
-            updateNoticeDone = true;
-            const wrap = document.createElement('div'); wrap.className = 'notice-wrap';
+        function noticeCard() {
             const card = document.createElement('div'); card.className = 'notice-card';
             if (UPDATE_NOTICE.image) {
                 const img = document.createElement('img'); img.src = UPDATE_NOTICE.image;
@@ -1443,9 +1443,34 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             UPDATE_NOTICE.points.forEach(t => { const li = document.createElement('li'); li.textContent = t; list.appendChild(li); });
             body.appendChild(date); body.appendChild(title); body.appendChild(list);
             card.appendChild(body);
+            return card;
+        }
+        function markNoticeSeen() {
+            updateNoticeDone = true;
+            try { localStorage.setItem('updateNoticeSeen', UPDATE_NOTICE.id); } catch (e) {}
+        }
+        function showUpdateNotice() {
+            if (!UPDATE_NOTICE || updateNoticeDone) return;
+            try { if (localStorage.getItem('updateNoticeSeen') === UPDATE_NOTICE.id) return; } catch (e) {}
+            updateNoticeDone = true;
+            const wrap = document.createElement('div'); wrap.className = 'notice-wrap';
             const ok = document.createElement('button'); ok.className = 'notice-ok'; ok.textContent = 'ตกลง';
-            ok.onclick = () => { try { localStorage.setItem('updateNoticeSeen', UPDATE_NOTICE.id); } catch (e) {} wrap.remove(); };
-            wrap.appendChild(card); wrap.appendChild(ok);
+            ok.onclick = () => { markNoticeSeen(); wrap.remove(); };
+            wrap.appendChild(noticeCard()); wrap.appendChild(ok);
+            document.body.appendChild(wrap);
+        }
+        // option → app update (ก๊อง 26 พ.ย. 2569): โชว์ข้อมูลแพตช์ล่าสุดก่อน แล้วเลือก ปิด / อัปเดตแอป
+        function showPatchInfo(onUpdate) {
+            document.querySelectorAll('.notice-wrap').forEach(n => n.remove());
+            markNoticeSeen();
+            const wrap = document.createElement('div'); wrap.className = 'notice-wrap';
+            const btns = document.createElement('div'); btns.className = 'notice-btns';
+            const close = document.createElement('button'); close.className = 'notice-close'; close.textContent = 'ปิด';
+            close.onclick = () => wrap.remove();
+            const upd = document.createElement('button'); upd.className = 'notice-update'; upd.textContent = 'อัปเดตแอป';
+            upd.onclick = () => { wrap.remove(); onUpdate(); };
+            btns.appendChild(close); btns.appendChild(upd);
+            wrap.appendChild(noticeCard()); wrap.appendChild(btns);
             document.body.appendChild(wrap);
         }
 
@@ -2313,7 +2338,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
         // ===== App update (อัปเดตระยะไกล) =====
         function checkAppUpdate() {
-            if (window.Android && window.Android.checkForUpdateNow) window.Android.checkForUpdateNow();
+            const run = () => { if (window.Android && window.Android.checkForUpdateNow) window.Android.checkForUpdateNow(); };
+            if (UPDATE_NOTICE) showPatchInfo(run); else run();
         }
         function refreshVersionLabel() {
             try {
@@ -7586,7 +7612,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 [HELP_OPEN('overlay-page-timeout'), 'เวลาที่แต่ละหน้ารอ ก่อนกลับหน้าแรกเอง'],
                 ['#btn-opt-stickers', 'เพิ่ม/ลบสติ๊กเกอร์ และตั้งเวลาให้ลูกค้าตกแต่ง'],
                 ['#btn-opt-fisheye', 'ภาพกระจก (mirror) และโหมดเลนส์ฟิชอาย'],
-                [HELP_CALL('checkAppUpdate'), 'เช็คอัปเดตแอปตอนนี้ · บรรทัดเล็กคือเวอร์ชันที่ใช้อยู่'],
+                [HELP_CALL('checkAppUpdate'), 'ดูข้อมูลแพตช์ล่าสุด แล้วกด อัปเดตแอป เพื่อเช็คอัปเดตตอนนี้ · บรรทัดเล็กคือเวอร์ชันที่ใช้อยู่'],
                 [HELP_CALL('showDeviceInfo'), 'ดูรหัสเครื่องและไลเซนส์ของตู้'],
                 [`[onclick^="toggleOverlay('overlay-main', false)"]`, 'ปิดหน้าตั้งค่า'],
             ]},
