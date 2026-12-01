@@ -1211,7 +1211,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         <!-- นับถอยหลัง auto-cancel กลับหน้า home_video ถ้าลูกค้าไม่เลือกใน 15 วิ (ทีม UX ออกแบบ) -->
         <div id="layout-autocancel" style="margin-top:25px; color:#999; font-size:15px;">Auto cancel in <span id="layout-countdown">15</span>s</div>
         <div class="timer-bar-bg"><div id="layout-timer-bar" class="timer-bar-fill"></div></div>
-        <button class="btn-cancel-new" onclick="goHome()">cancel</button>
+        <button class="btn-cancel-new" onclick="leaveTap()">cancel</button>
     </div>
 
     <!-- FRAME SELECTION -->
@@ -1336,7 +1336,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             <div id="qrcode"></div>
             <div id="qr-expiry-notice" style="display:none; color:#999; font-size:13px; margin:-30px 0 28px; text-align:center;"><span class="keep-days-text">Valid for 5 days</span></div>
             <button id="btn-print-again" style="display:none; padding:15px 60px; border-radius:50px; border:none; background:#111; color:#fff; font-size:20px; font-weight:bold; cursor:pointer; margin-bottom:14px;" onclick="printAgain()">ถ่ายเพิ่ม</button>
-            <button class="btn-done-pill" onclick="goHome()">done</button>
+            <button class="btn-done-pill" onclick="leaveTap()">done</button>
             <div id="print-countdown" style="margin-top:20px; color:#888; font-size:16px;"></div>
             <!-- แถบควบคุมหน้าจ่ายเงิน (โชว์เฉพาะตอนรอจ่าย) — จำกัดเวลา 30 วิ + ปุ่มกลับ -->
             <div id="pay-controls" style="display:none; flex-direction:column; align-items:center; gap:12px; margin-top:18px;">
@@ -1419,6 +1419,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             date: 'Update 30/11/2026',
             title: 'เพลง · gashapon · help',
             points: [
+                'แก้บั๊ก: จ่ายหลายรูปแล้วเด้งกลับหน้าแรกก่อนใช้ครบ · กรอบที่ลบไปแล้วไม่กลับมาเอง',
                 'เพลง: ลูกค้าเลือกเพลงใส่รูปได้ สแกน QR บนสลิปแล้วเปิดเพลงใน YouTube Music · เปิดใช้ที่ option → song mode edit',
                 'gashapon mode: ตั้งรูปโปรโมชันให้ตู้สุ่มขึ้นหลังปริ้นเสร็จ ลูกค้าปริ้นเป็นคูปองได้ · ตั้งค่าที่ option → gashapon mode',
                 'help: ทุกหน้าตั้งค่ามีปุ่ม help มุมขวาบน กดแล้วชี้ให้ดูว่าแต่ละปุ่มทำอะไร',
@@ -1680,16 +1681,59 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         // จำนวนกรอบแต่ละกลุ่ม (เพิ่มได้ไม่จำกัด ~สูงสุด 30) + สวิตช์โชว์หน้าเลือกกรอบให้ลูกค้า — เก็บ localStorage (อัปออนไลน์ได้)
         let frameCounts = { sg: 3, st: 3 };
         let showFrameChoice = true;
+        // ===== กรอบที่ลบแล้วต้องไม่กลับมาเอง (ร้านแจ้ง 1 ธ.ค. 2569) =====
+        // เหตุ ① ช่อง 1-3 ของกลุ่มเดิมมี "เฟรมพื้นฐาน" ฝังในแอป — ลบไฟล์แล้วแอปถอยไปหยิบเฟรมพื้นฐานมาแทน
+        //        ลบ #3 แล้วกด ＋ เพิ่มกรอบ = เฟรมพื้นฐานโผล่กลับมาทั้งที่ยังไม่ได้เลือกไฟล์
+        //    ② จำนวนกรอบเก็บในที่เก็บของเบราว์เซอร์ ซึ่งเขียนลงเครื่องช้า — ลบกรอบแล้วปิดเครื่อง/อัปเดตแอปทันที ค่าที่ลบหาย กรอบกลับมา
+        // แก้: จดจำนวนกรอบ + ช่องที่ลบแล้ว ลงไฟล์ในแอป (เขียนทันที) คู่กับที่เก็บเดิม
+        let _frameState = null;   // { c: {หมวด: จำนวน}, gone: {'sg_3_full': 1} }
+        function frameState() {
+            if (_frameState) return _frameState;
+            const ok = (o) => (o && o.v === 1 && o.c && typeof o.c === 'object') ? o : null;
+            let nat = null, mir = null;
+            try { mir = ok(JSON.parse(localStorage.getItem('frameState') || 'null')); } catch (e) {}
+            try {
+                if (window.Android && window.Android.getFramePart) {
+                    const d = window.Android.getFramePart(0, 'framestate') || '', i = d.indexOf('base64,');
+                    if (i >= 0) nat = ok(JSON.parse(atob(d.slice(i + 7))));
+                }
+            } catch (e) {}
+            const src = (nat && mir) ? ((nat.n || 0) >= (mir.n || 0) ? nat : mir) : (nat || mir);   // ใบที่จดล่าสุดชนะ
+            _frameState = { n: (src && src.n) || 0, c: Object.assign({}, src && src.c), gone: Object.assign({}, src && src.gone), mir: (mir && mir.c) || null, };
+            return _frameState;
+        }
+        function frameStateSave() {
+            const st = frameState();
+            Object.keys(frameCounts).forEach(k => { st.c[k] = frameCounts[k]; });
+            const json = JSON.stringify({ v: 1, n: ++st.n, c: st.c, gone: st.gone });
+            st.mir = Object.assign({}, st.c);
+            try { localStorage.setItem('frameState', json); } catch (e) {}
+            try { if (window.Android && window.Android.saveFramePart) window.Android.saveFramePart(0, 'framestate', 'data:application/json;base64,' + btoa(json)); } catch (e) {}
+        }
+        // จำนวนกรอบของหมวด: ไฟล์ในแอปเป็นหลัก · ยกเว้นที่เก็บเดิมถูกแก้โดยหน้าจอรุ่นเก่าหลังจากนั้น (ไม่ตรงกับสำเนาที่จดคู่กันไว้)
+        function frameCountSaved(cat) {
+            let loc = NaN; try { loc = parseInt(localStorage.getItem('frameCount_' + cat), 10); } catch (e) {}
+            const st = frameState(), v = st.c[cat];
+            if (!(v >= 0)) return loc;
+            if (loc >= 0 && st.mir && st.mir[cat] >= 0 && st.mir[cat] !== loc) return loc;
+            return v;
+        }
+        const _goneKey = (cat, i, part) => cat + '_' + i + '_' + part;
+        function frameMarkGone(cat, i) {
+            ['full', 'print'].forEach(p => { frameState().gone[_goneKey(cat, i, p)] = 1; });
+        }
+        const _frameGen = {};   // รุ่นของช่อง — งานทำรูปย่อเบื้องหลังที่เริ่มก่อนลบ/เปลี่ยนกรอบ ห้ามเขียนของเก่ากลับมา
+        function frameGenBump(cat, i) { const k = cat + '_' + i; _frameGen[k] = (_frameGen[k] || 0) + 1; }
         function loadFrameCounts() {
             try {
-                const cs = parseInt(localStorage.getItem('frameCount_sg'), 10); if (cs >= 1) frameCounts.sg = Math.min(30, cs);
-                const ct = parseInt(localStorage.getItem('frameCount_st'), 10); if (ct >= 1) frameCounts.st = Math.min(30, ct);
+                const cs = frameCountSaved('sg'); if (cs >= 1) frameCounts.sg = Math.min(30, cs);
+                const ct = frameCountSaved('st'); if (ct >= 1) frameCounts.st = Math.min(30, ct);
                 showFrameChoice = localStorage.getItem('showFrameChoice') !== '0';
             } catch (e) {}
             ['sg', 'st'].forEach(cat => { for (let i = 1; i <= frameCounts[cat]; i++) if (!frames[cat][i]) frames[cat][i] = { full: '', print: '' }; });
         }
-        function saveFrameCounts() { try { localStorage.setItem('frameCount_sg', String(frameCounts.sg)); localStorage.setItem('frameCount_st', String(frameCounts.st)); } catch (e) {} }
-        function saveFrameCountFor(cat) { try { localStorage.setItem('frameCount_' + cat, String(frameCounts[cat])); } catch (e) {} }
+        function saveFrameCounts() { try { localStorage.setItem('frameCount_sg', String(frameCounts.sg)); localStorage.setItem('frameCount_st', String(frameCounts.st)); } catch (e) {} frameStateSave(); }
+        function saveFrameCountFor(cat) { try { localStorage.setItem('frameCount_' + cat, String(frameCounts[cat])); } catch (e) {} frameStateSave(); }
         // เตรียมหมวดกรอบให้พร้อมใช้ (sg/st มีมาแต่แรก — หมวดของเลย์เอาต์ custom สร้างตามตัว, ดีฟอลต์ 0 = ไม่มีกรอบ)
         function ensureFrameCat(cat) {
             if (!frames[cat]) frames[cat] = {};
@@ -1697,7 +1741,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             if (!framePrintHas[cat]) framePrintHas[cat] = {};
             if (frameCounts[cat] === undefined) {
                 let n = 0;
-                try { const v = parseInt(localStorage.getItem('frameCount_' + cat), 10); if (v >= 0) n = Math.min(30, v); } catch (e) {}
+                try { const v = frameCountSaved(cat); if (v >= 0) n = Math.min(30, v); } catch (e) {}
                 frameCounts[cat] = n;
                 for (let i = 1; i <= n; i++) if (!frames[cat][i]) frames[cat][i] = { full: '', print: '' };
             }
@@ -1707,6 +1751,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             ensureFrameCat(cat);
             if (frameCounts[cat] >= 30) { alert('เพิ่มได้สูงสุด 30 กรอบต่อกลุ่มแล้วนะคะ'); return; }
             frameCounts[cat]++; const i = frameCounts[cat]; frames[cat][i] = { full: '', print: '' };
+            // ช่องใหม่ = ว่างจริง ไม่หยิบไฟล์เก่าที่ค้าง/เฟรมพื้นฐานมาใส่ให้เอง (แค่ซ่อน ไม่ลบไฟล์)
+            clearFrameThumb(cat, i); frameMarkGone(cat, i);
             frameThumbs[cat][i] = 'none'; savePrintHas(cat, i, false);   // ช่องใหม่ยังว่าง — จำแค่ในแรม (นโยบาย: ไม่บันทึก 'none' ถาวร)
             saveFrameCountFor(cat); renderFrameEditButtons();
         }
@@ -1716,7 +1762,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             if (frameCounts[cat] <= min) { alert(min === 0 ? 'ไม่มีกรอบให้ลบแล้วค่ะ' : 'ต้องมีอย่างน้อย 1 กรอบ'); return; }
             const i = frameCounts[cat];
             if (!await bubbleConfirm(`ลบกรอบล่าสุด (#${i}) ของกลุ่มนี้?`)) return;
+            if (frameCounts[cat] !== i) return;   // ระหว่างรอกดยืนยัน จำนวนเปลี่ยนไปแล้ว
             saveFramePart(i, cat + '_full', ''); saveFramePart(i, cat + '_print', '');
+            frameMarkGone(cat, i);
             delete frames[cat][i]; clearFrameThumb(cat, i); frameCounts[cat]--;
             saveFrameCountFor(cat); renderFrameEditButtons();
         }
@@ -1932,7 +1980,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             try { localStorage.setItem(_tpKey(cat, i), has ? '1' : '0'); } catch (e) {}
         }
         function clearFrameThumb(cat, i) {
+            frameGenBump(cat, i);
             delete frameThumbs[cat][i]; delete framePrintHas[cat][i];
+            try { const old = localStorage.getItem(_thKey(cat, i)); if (old) _thumbStored = Math.max(0, _thumbStored - old.length); } catch (e) {}
             try { localStorage.removeItem(_thKey(cat, i)); localStorage.removeItem(_tpKey(cat, i)); } catch (e) {}
         }
         // ย่อรูป data URL ให้ด้านยาวไม่เกิน maxW
@@ -2023,6 +2073,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             if (data) _webFrames[i + '_' + key] = data; else delete _webFrames[i + '_' + key];
         }
         function frameFull(cat, i, part) {
+            if (frameState().gone[_goneKey(cat, i, part)]) return '';   // ช่องที่ร้านลบไปแล้ว — ห้ามถอยไปหยิบเฟรมพื้นฐานของแอปมาแทน
             try {
                 if (window.Android && window.Android.getFramePart) return window.Android.getFramePart(i, cat + '_' + part);
             } catch (e) { return ''; }
@@ -2038,12 +2089,14 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         //   - ย่อรูปไม่สำเร็จ (แรมตึง) = ไม่จำอะไรเลย ระบบจะลองใหม่เองรอบถัดไป
         async function ensureFrameThumb(cat, i) {
             if (frameThumbs[cat][i] !== undefined) return;
+            const gen = _frameGen[cat + '_' + i] || 0;
             let full = frameFull(cat, i, 'full');
             const hasColor = frameSet(full);
             if (!hasColor) full = frameFull(cat, i, 'print');
             if (!frameSet(full)) { frameThumbs[cat][i] = 'none'; framePrintHas[cat][i] = false; return; }
             const th = await shrinkImage(full, FRAME_THUMB_W, true);
             full = '';
+            if ((_frameGen[cat + '_' + i] || 0) !== gen || !frameThumbs[cat] || !(i <= frameCounts[cat])) return;   // ระหว่างย่อ ร้านลบ/เปลี่ยนกรอบช่องนี้ไปแล้ว
             if (!th) { delete frameThumbs[cat][i]; return; }   // สะดุด — ปล่อยว่างไว้ให้ลองใหม่ ห้ามบันทึก
             saveFrameThumb(cat, i, th);
             if (framePrintHas[cat][i] === undefined) {
@@ -2184,7 +2237,16 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             else { const home = document.getElementById('page-home'); if (home && home.classList.contains('active')) { try { v.play().catch(() => {}); } catch (e) {} } }
         });
 
+        // แตะที่เกิดภายใน 350 มิลลิวินาทีหลังหน้าเปลี่ยน = นิ้วเบิ้ลจากหน้าก่อน (ลูกค้ายังไม่ทันเห็นหน้าใหม่) ไม่นับเป็นการเลือก
+        let pageShownAt = -1e9;
+        const GHOST_TAP_MS = 350;
+        document.addEventListener('click', (e) => {
+            if (!e.isTrusted || !(e.timeStamp - pageShownAt < GHOST_TAP_MS)) return;
+            const t = e.target;
+            if (t && t.closest && t.closest('.page.active')) { e.stopPropagation(); e.preventDefault(); }
+        }, true);
         function showPage(id) {
+            { const cur = document.querySelector('.page.active'); if (!cur || cur.id !== id) pageShownAt = performance.now(); }
             document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
             document.getElementById(id).classList.add('active');
             if (id !== 'page-print' && typeof gashaResetRound === 'function') gashaResetRound();   // ออกจากหน้าปริ้น = ปิดหน้าต่าง gashapon
@@ -3286,7 +3348,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             if (_driveTestPromise) return _driveTestPromise;
             _driveTestPromise = new Promise(resolve => {
                 let done = false;
-                const finish = (r) => { if (done) return; done = true; window.onDriveTestResult = null; _driveTestPromise = null; resolve(r); };
+                const finish = (r) => { if (done) return; done = true; window.onDriveTestResult = () => {}; _driveTestPromise = null; resolve(r); };
                 window.onDriveTestResult = (r) => { try { if (typeof r === 'string') r = JSON.parse(r); } catch (e) { r = null; } finish(r || { ok: false }); };
                 setTimeout(() => finish({ ok: false, error: 'timeout' }), DRIVE_TEST_TIMEOUT_MS);
                 try { window.Android.testDriveUpload(); } catch (e) { finish({ ok: false, error: 'bridge' }); }
@@ -3312,16 +3374,17 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             return (t && t !== 'กำลังเชื่อมต่อ') ? ('ส่งรูปไม่สำเร็จ (' + t + ') — กดลองใหม่') : 'ส่งรูปไม่สำเร็จ — กดลองใหม่';
         }
         async function driveTestThenStart(mode) {
-            if (driveTestRunning) return;
+            if (driveTestRunning) { openDriveGate(mode, driveInfo()); return; }   // กำลังทดสอบอยู่ → เปิดด่านรอผลรอบเดียวกัน แล้วเข้าโหมดที่กดล่าสุด
             driveTestRunning = true; driveTestFail = '';
             openDriveGate(mode, driveInfo());   // ขึ้น "กำลังทดสอบส่งรูป…" (renderDriveGate อ่านสถานะนี้)
             const r = await runDriveTest();
             driveTestRunning = false; driveTestAt = Date.now();
-            if (!driveGateIsOpen() || driveGateMode !== mode) return;   // กด back ไประหว่างรอ
+            if (!driveGateIsOpen() || !driveGateMode) return;   // กด back ไประหว่างรอ
             if (r && r.ok) {
+                const m = driveGateMode;   // โหมดที่กดล่าสุด
                 closeDriveGate();
                 const boot = document.getElementById('page-boot');
-                if (boot && boot.classList.contains('active')) startSystem(mode, true);
+                if (boot && boot.classList.contains('active')) startSystem(m, true);
                 return;
             }
             driveTestFail = driveTestText(r);
@@ -3708,7 +3771,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 doneBtn.style.height = "auto";
                 doneBtn.style.background = "#000";
                 showPage('page-layout');
-                doneBtn.onclick = goHome;
+                doneBtn.onclick = leaveTap;
             };
 
             // เปิดกล้องสแกนสลิป (ระบบของเราเอง — อ่าน QR บนสลิปในเครื่อง) เป็นตัวสำรอง ปิดได้ในหน้า setting
@@ -4561,6 +4624,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 if (!isImg(small)) small = base64;
                 base64 = '';
                 saveFramePart(idx, cat + '_' + part, small);
+                frameGenBump(cat, idx);
+                delete frameState().gone[_goneKey(cat, idx, part)]; frameStateSave();   // ร้านเลือกไฟล์ใหม่ให้ช่องนี้แล้ว
                 if (part === 'full') { const th = await shrinkImage(small, FRAME_THUMB_W, true); if (th) saveFrameThumb(cat, idx, th); else delete frameThumbs[cat][idx]; }
                 else { savePrintHas(cat, idx, true); }
                 renderFrameEditButtons();
@@ -4577,6 +4642,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                     for (let i = 1; i <= upTo; i++) {
                         saveFramePart(i, cat + '_full', '');
                         saveFramePart(i, cat + '_print', '');
+                        ['full', 'print'].forEach(p => { delete frameState().gone[_goneKey(cat, i, p)]; });   // กลับไปใช้เฟรมพื้นฐานตามที่ร้านสั่ง
+                        clearFrameThumb(cat, i);
                         if (i > 3) delete frames[cat][i];
                     }
                 });
@@ -4584,6 +4651,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 for (let i = 1; i <= 3; i++) {
                     ['full', 'print', 'top', 'bottom'].forEach(p => saveFramePart(i, p, ''));
                 }
+                Object.keys(frameState().gone).forEach(k => { if (/^(sg|st)_/.test(k)) delete frameState().gone[k]; });
                 frameCounts = { sg: 3, st: 3 }; saveFrameCounts();   // กลับไปจำนวนพื้นฐาน 3 กรอบ (ตัวนับใบสั่งทำยังอยู่ในเครื่อง loadSavedFrames ดึงกลับให้)
                 // โหลดใหม่ → getFramePart จะ fallback ไปดึงเฟรมพื้นฐานจาก assets กลับมาทันที
                 loadSavedFrames();
@@ -4600,6 +4668,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 reader.onload = () => callback(reader.result);
                 reader.readAsDataURL(file);
             };
+            try { input.value = ''; } catch (e) {}   // เลือกไฟล์เดิมซ้ำได้ (ไม่ล้าง = เบราว์เซอร์ถือว่าไม่เปลี่ยน ไม่มีอะไรเกิดขึ้น)
             input.click();
         }
 
@@ -4849,6 +4918,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 }
                 delete frames[id]; delete frameCounts[id]; delete frameThumbs[id]; delete framePrintHas[id];
                 localStorage.removeItem('frameCount_' + id);
+                delete frameState().c[id];
+                Object.keys(frameState().gone).forEach(k => { if (k.indexOf(id + '_') === 0) delete frameState().gone[k]; });
+                frameStateSave();
             } catch (e) {}
             customLayouts = customLayouts.filter(x => x.id !== id);
             saveCustomLayouts();
@@ -5526,6 +5598,21 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             // ครอบทั้ง "จ่ายแล้วยังไม่ได้รูปเลย" และ "กดถ่ายเพิ่ม ยังเหลือรูปที่จ่ายไว้"
             return systemMode !== 'event' && remainingQuota > 0;
         }
+        // ===== จ่ายหลายรูปต้องได้ถ่ายครบ (ร้านแจ้ง 1 ธ.ค. 2569: แพ็ก 3 รูป ถ่ายรอบแรกเสร็จแล้วเด้งกลับหน้าแรก) =====
+        // เดิมหน้าสแกนรับรูปนับ "เวลารอแต่ละหน้า" (ร้านตั้งได้สั้นถึง 10 วิ) ครบแล้วกลับหน้าแรกเลย = รูปที่จ่ายไว้หายทั้งหมด
+        // ตอนนี้: หน้าสแกนรับรูปให้อย่างน้อย 60 วิ แล้วพาไปหน้าเลือกเลย์เอาต์ต่อให้เอง · หน้าเลือกให้อย่างน้อย 30 วิ x 4 รอบ ค่อยปล่อยตู้
+        const PAID_PAGE_MIN_SEC = 30, PAID_QR_MIN_SEC = 60;
+        function paidSec(sec) { return (sec && paidUnusedRound()) ? Math.max(sec, PAID_PAGE_MIN_SEC) : sec; }
+        // ปุ่มจบรอบ (done / cancel) ตอนยังมีรูปที่จ่ายไว้: กดครั้งแรก = เตือน กดอีกครั้งใน 6 วิ = จบจริง (กันเผลอกดแล้วเงินหาย)
+        let leaveArmedAt = 0;
+        function leaveTap() {
+            if (!paidUnusedRound()) { leaveArmedAt = 0; goHome(); return; }
+            const gap = Date.now() - leaveArmedAt;
+            if (leaveArmedAt && gap > 400 && gap < 6000) { leaveArmedAt = 0; goHome(); return; }
+            if (leaveArmedAt && gap <= 400) return;   // นิ้วเบิ้ล
+            leaveArmedAt = Date.now();
+            noticePill('ยังเหลือ ' + remainingQuota + ' รูปที่จ่ายไว้แล้ว — กดอีกครั้งถ้าต้องการจบ', true);
+        }
         function paidHoldNote(pageId, text) {
             const p = document.getElementById(pageId); if (!p) return;
             let el = p.querySelector('.paid-hold-note');
@@ -5556,6 +5643,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         }
 
         function startFrameTimer(sec) {
+            sec = paidSec(sec);
             stopFrameTimer();
             const bar = document.getElementById('frame-timer-bar');
             if (bar) { bar.style.transition = 'none'; bar.style.width = '100%'; }
@@ -5580,6 +5668,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
         // หน้า layout: นับถอยหลัง + แถบเวลา ครบแล้วเด้งกลับหน้า home_video (auto-cancel ทุกโหมด ตาม UX)
         function startLayoutTimer(sec) {
+            sec = paidSec(sec);
             stopLayoutTimer();
             const cdEl = document.getElementById('layout-countdown');
             const bar = document.getElementById('layout-timer-bar');
@@ -5630,6 +5719,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
 
         // auto-cancel หน้าเลือกโหมดกล้อง (เหมือนหน้า layout/frame) ครบเวลาเด้งกลับหน้า home_video
         function startCamModeTimer(sec) {
+            sec = paidSec(sec);
             stopCamModeTimer();
             const bar = document.getElementById('cammode-timer-bar');
             if (bar) { bar.style.transition = 'none'; bar.style.width = '100%'; }
@@ -7534,14 +7624,16 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         }
 
         // ปุ่ม print: ปริ้นรูปที่สุ่มได้ออกเครื่อง thermal (ใช้เป็นคูปอง) — รอบละ 1 ใบ · ตอนเจ้าของร้านกด test draw ปริ้นได้ไม่จำกัด
+        let thermalSentAt = 0;   // ส่งใบเสร็จเข้าเครื่องพิมพ์เมื่อไหร่ (0 = พิมพ์จบแล้ว) — คูปองต้องรอ ไม่งั้นสองงานแทรกกันบนกระดาษ
+        function thermalBusy() { return thermalSentAt > 0 && Date.now() - thermalSentAt < 120000 && printSupportsWait(); }
         function gashaCanPrint() { return !!(window.Android && window.Android.printThermal); }
         function gashaPrintBtn() {
             const b = document.getElementById('gasha-print');
             if (!b) return;
             b.style.display = gashaCanPrint() ? '' : 'none';   // ไม่มีเครื่องพิมพ์ (เทสในเบราว์เซอร์) = ไม่โชว์
-            const done = !gashaTest && gashaPrintedRound === uploadRound;
-            b.disabled = done;
-            b.innerText = done ? 'ปริ้นแล้ว' : 'print';
+            const done = !gashaTest && gashaPrintedRound === uploadRound, busy = !done && thermalBusy();
+            b.disabled = done || busy;
+            b.innerText = done ? 'ปริ้นแล้ว' : busy ? 'รอปริ้นรูป...' : 'print';
         }
         // ทำรูปขาวดำกว้างเต็มใบเสร็จ (576) — ใช้ค่าปรับ "รูปถ่าย" ใน print adjust ของร้าน · แอปทำ dithering ต่อเองตอนพิมพ์
         function gashaPrintImage(src) {
@@ -7574,11 +7666,12 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         async function gashaPrint() {
             if (!gashaCanPrint() || gashaShownSlot < 0) return;
             if (!gashaTest && gashaPrintedRound === uploadRound) return;
+            if (thermalBusy()) { gashaPrintBtn(); return; }
             const b = document.getElementById('gasha-print');
             if (b) { b.disabled = true; b.innerText = 'กำลังปริ้น...'; }
             if (!gashaTest) gashaPrintedRound = uploadRound;   // จองสิทธิ์ก่อนส่ง กันกดรัวได้หลายใบ
             const data = await gashaPrintImage(gashaImg(gashaShownSlot));
-            if (!data) { if (!gashaTest) gashaPrintedRound = -1; gashaPrintBtn(); alert('เตรียมรูปสำหรับปริ้นไม่ได้'); return; }
+            if (!data) { if (!gashaTest) gashaPrintedRound = -1; gashaPrintBtn(); noticePill('เตรียมรูปสำหรับปริ้นไม่ได้'); return; }
             try { window.Android.printThermal(data, 1); }
             catch (e) { if (!gashaTest) gashaPrintedRound = -1; gashaPrintBtn(); return; }
             gashaTimers.forEach(clearTimeout); gashaTimers = [];   // เริ่มนับเวลาปิดเองใหม่ ให้ลูกค้าเห็นว่ากำลังปริ้น
@@ -7727,7 +7820,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 ['#capture-time-range', 'เลื่อนเพื่อตั้งจำนวนวินาที'],
             ]},
             'overlay-page-timeout': { intro: 'เวลารอในแต่ละหน้า ก่อนกลับหน้าแรกเอง (ใช้กับทุกหน้า) · เลื่อนแล้วเซฟเอง', items: [
-                ['#page-timeout-range', 'เลื่อนเพื่อตั้งเวลา · ขวาสุด = ไม่จำกัด'],
+                ['#page-timeout-range', 'เลื่อนเพื่อตั้งเวลา · ขวาสุด = ไม่จำกัด · ลูกค้าที่จ่ายแล้วยังใช้ไม่ครบ ได้อย่างน้อย 30 วินาทีต่อหน้า'],
             ]},
             'overlay-stickers': { intro: 'สติ๊กเกอร์ที่ลูกค้าใช้ตกแต่งรูป', items: [
                 [HELP_CALL('addStickerViaPicker'), 'เพิ่มสติ๊กเกอร์ของร้าน (PNG พื้นใส) สูงสุด 50 อัน'],
@@ -7980,8 +8073,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 let d = '';
                 try { d = await composeReceipt(pendingPrintFrame || '', true, await buildSongOpts()); }
                 catch (e) { d = pendingColorData || ''; }
-                if (d) { paperSent = true; try { window.Android.printThermal(d, printQuantity); } catch (e) {} }
+                if (d) { paperSent = true; thermalSentAt = Date.now(); try { window.Android.printThermal(d, printQuantity); } catch (e) { thermalSentAt = 0; } }
             }
+            if (!paperSent && systemMode !== 'event') remainingQuota = Math.min(paidQuota, remainingQuota + printQuantity);   // ไม่ได้ส่งกระดาษเลย = คืนจำนวนที่หักไป
             const loader = document.getElementById('print-loader'); if (loader) loader.style.display = 'none';
             // โหมด QR บนจอ + อัปยังไม่ตอบ (ช้า/เน็ตอืด): ถ้าอัปเสร็จทีหลังขณะยังอยู่หน้านี้ QR จะขึ้นมาเอง (onPrintComplete) — บอกไว้ให้รอได้
             const stillMayCome = paperSent && printFlowMode !== 'print' && uploadPending === uploadRound && (reason === 'timeout' || reason === 'manual');
@@ -8050,7 +8144,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             const doneBtn = document.querySelector('.btn-done-pill');
             doneBtn.removeAttribute('style');
             doneBtn.innerText = 'done';
-            doneBtn.onclick = goHome;
+            doneBtn.onclick = leaveTap;
 
             showPage('page-print');
             statsAdd('prints', printQuantity);   // นับกระดาษที่สั่งปรินต์รอบนี้
@@ -8120,8 +8214,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 // ปุ่มข้ามช่วงพิมพ์ = ไปต่อขั้นอัป/QR เลย (กระดาษที่ค้างก็ออกต่อของมันเอง) ไม่ใช่ทิ้ง QR ; โผล่ช้าลงตามจำนวนใบ
                 armPrintRescue(180, 'ข้ามไปหน้าถัดไป', () => thermalPhaseOver('manual'), thermalEscapeSec(printQuantity));
                 paperSent = true;
+                thermalSentAt = Date.now();
                 try { window.Android.printThermal(printData, printQuantity); }
-                catch (e) { console.error('printThermal error', e); thermalPhaseOver('error'); return; }
+                catch (e) { thermalSentAt = 0; console.error('printThermal error', e); thermalPhaseOver('error'); return; }
                 // เครื่องพิมพ์ USB: อัป Drive "คู่ขนาน" กับการพิมพ์ → พอกระดาษออกเสร็จ QR ขึ้นได้ทันที (เร็วขึ้นเท่าเวลาอัปทั้งก้อน)
                 // Bluetooth/Wi-Fi ไม่ทำ: ใช้คลื่น/เน็ตเส้นเดียวกับงานพิมพ์ ยิงอัปโหลดพร้อมกันเสี่ยงกระดาษเป็นเส้น
                 if (uploadDuringPrintOk()) { earlyUpload = true; sendDigitalUpload(); }
@@ -8216,6 +8311,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             armPrintRescue(PRINT_UPLOAD_SEC, printFlowMode === 'print' ? 'ปริ้นเลย (ข้ามการส่งรูปขึ้นคลัง)' : 'ข้ามไปหน้าถัดไป');
         }
         async function sendDigitalUpload() {
+            const gone = () => myRound !== uploadRound || !printRoundActive;   // รอบนี้จบ/ถูกทิ้งไปแล้ว = หยุด
             const myRound = uploadRound;   // รอบที่เรียก — เช็คว่ายังเป็นรอบเดิมก่อนตั้งนาฬิกาใหม่
             // อัปคู่ขนานกับการพิมพ์: หน้าจอยังบอก "กำลังพิมพ์" และนาฬิกาปลุกช่วงพิมพ์ยังเดินอยู่ — นาฬิกาช่วงอัปเริ่มตอนกระดาษเสร็จ (thermalPhaseOver)
             if (!(earlyUpload && awaitingThermal)) {
@@ -8240,13 +8336,13 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 } catch (e) {}
                 pendingGifPromise = null;
             }
-            if (printRescueDone) return;   // ถูกกู้ไประหว่างรอแล้ว ไม่ต้องยิงซ้ำ
+            if (printRescueDone || gone()) return;   // ถูกกู้ไประหว่างรอแล้ว ไม่ต้องยิงซ้ำ
             if (!(gifData || pendingColorData)) { printRescue('no-image'); return; }   // ไม่มีรูปให้อัป
             // งานอัปโหลดรอบก่อนยังไม่ตอบ (เน็ตค้าง) → รอให้กลับมาก่อน ห้ามยิงซ้อน (ไม่งั้นแยกไม่ออกว่า URL ที่ตอบมาเป็นของใคร)
             // เก่าเกิน 3 นาที = ถือว่าตายแล้ว (แอปไม่ตอบกลับ) ไม่รอต่อ ; การรอมีเพดานจากนาฬิกากู้หน้า 45 วิอยู่แล้ว
             if (uploadPending && Date.now() - uploadPendingAt > 180000) uploadPending = 0;
-            while (uploadPending && !printRescueDone) await new Promise(r => setTimeout(r, 500));
-            if (printRescueDone) return;
+            while (uploadPending && !printRescueDone && !gone()) await new Promise(r => setTimeout(r, 500));
+            if (printRescueDone || gone()) return;
             if (hubActive() && window.Android.setHubExtras) {
                 let bwData = '';
                 if (!lightRound) try {   // รอบเบา = ส่งแค่รูปปกติ ไม่ทำใบเสร็จขาวดำ
@@ -8255,6 +8351,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                     // (ใส่เฉพาะไฟล์เว็บ — กระดาษที่พิมพ์จริงไม่แตะ)
                     if (bwData) bwData = await addFilmGrain(bwData, 30);
                 } catch (e) {}
+                if (gone()) return;   // ระหว่างทำใบเสร็จขาวดำ ลูกค้าไปรอบใหม่แล้ว
                 // วิดีโอรออยู่ในแอปแล้ว (แอปแนบเอง) → ไม่ต้องส่ง GIF
                 if (gifData !== MOTION_TOKEN) dropMotionVideo();   // วิดีโอที่ไม่ได้ยืนยันว่าเป็นของรอบนี้ ห้ามติดไปกับรูป
                 try { window.Android.setHubExtras(bwData || '', gifData === MOTION_TOKEN ? '' : (gifData || '')); } catch (e) {}
@@ -8373,8 +8470,9 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
                 thermalTimer = setTimeout(() => thermalPhaseOver('timer'), 180000);
                 armPrintRescue(180, 'ข้ามไปหน้าถัดไป', () => thermalPhaseOver('manual'), thermalEscapeSec(printQuantity));
                 paperSent = true;
+                thermalSentAt = Date.now();
                 try { window.Android.printThermal(printData, printQuantity); }
-                catch (e) { console.error('printThermal error', e); awaitingThermal = false; clearTimeout(thermalTimer); showPrintDone(url); }
+                catch (e) { thermalSentAt = 0; console.error('printThermal error', e); awaitingThermal = false; clearTimeout(thermalTimer); showPrintDone(url); }
             } else {
                 if (window.Android.printThermal) { try { window.Android.printThermal(printData, printQuantity); } catch (e) { console.error('printThermal error', e); } }
                 showPrintDone(url);
@@ -8410,7 +8508,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             const doneBtn = document.querySelector('.btn-done-pill');
             doneBtn.removeAttribute('style');
             doneBtn.innerText = 'done';
-            doneBtn.onclick = goHome;
+            doneBtn.onclick = leaveTap;
             const againBtn = document.getElementById('btn-print-again');
             // โหมดขาย + ยังมีรูปที่จ่ายมาแล้วเหลืออยู่ = ซ่อนปุ่ม done ไว้ก่อน
             // ลูกค้าเจอปุ่ม done แล้วกดจบรอบทั้งที่ยังพิมพ์ได้อีกบ่อยมาก (ไม่รู้ว่ากดแล้วโควตาหาย)
@@ -8428,7 +8526,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         }
 
         // Kotlin เรียกเมื่อส่งข้อมูลพิมพ์ครบทุกใบแล้ว (≈ พิมพ์กระดาษเสร็จ) → ค่อยขึ้น QR / จบงาน
-        window.onThermalDone = function() { thermalPhaseOver('done'); };
+        window.onThermalDone = function() { thermalSentAt = 0; if (gashaIsOpen()) gashaPrintBtn(); thermalPhaseOver('done'); };
 
         // ตัวจับเวลานับถอยหลังกลับหน้าหลักอัตโนมัติ (หน้าสแกนรับรูป)
         let printHomeTimer = null;
@@ -8439,18 +8537,20 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         function startPrintAutoHome(sec) {
             clearPrintAutoHome();
             if (!sec) return;   // ไม่จำกัดเวลา — โชว์ QR ค้างไว้จนลูกค้ากด done เอง
+            if (paidUnusedRound()) sec = Math.max(sec, PAID_QR_MIN_SEC);
             let remaining = sec;
             const el = document.getElementById('print-countdown');
             // ยังมีรูปเหลือ = เตือนให้ชัดว่ากำลังจะหมดเวลา ไม่ใช่บอกเฉยๆ ว่าจะกลับหน้าหลัก
             const msg = (n) => (systemMode !== 'event' && remainingQuota > 0)
-                ? `เหลืออีก ${remainingQuota} รูป — กดถ่ายเพิ่มภายใน ${n} วินาที`
+                ? `เหลืออีก ${remainingQuota} รูป — ไปหน้าถ่ายต่อเองใน ${n} วินาที`
                 : `กลับสู่หน้าหลักอัตโนมัติใน ${n} วินาที`;
             el.innerText = msg(remaining);
             printHomeTimer = setInterval(() => {
                 if (typeof gashaIsOpen === 'function' && gashaIsOpen()) return;   // กำลังโชว์รูป gashapon = หยุดนับถอยหลังไว้ก่อน (ลูกค้ายังต้องสแกน QR)
                 remaining--;
                 if (remaining <= 0) {
-                    goHome(); // goHome จะ clearPrintAutoHome ให้เอง
+                    if (paidUnusedRound()) printAgain();   // ยังเหลือรูปที่จ่ายไว้ → พาไปถ่ายต่อ (หน้านั้นมีเวลาของตัวเองก่อนปล่อยตู้)
+                    else goHome(); // goHome จะ clearPrintAutoHome ให้เอง
                 } else {
                     el.innerText = msg(remaining);
                 }
@@ -8482,6 +8582,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
             if (systemMode !== 'event' && remainingQuota <= 0) return;   // ไม่มีโควตาเหลือ = ไม่มีสิทธิ์ถ่ายเพิ่ม
             printRoundActive = false; awaitingThermal = false; clearTimeout(thermalTimer);
             clearPrintAutoHome();
+            clearPrintRescue();   // นาฬิกากู้หน้าของรอบก่อน ห้ามไปดังตอนลูกค้ากำลังถ่ายรูปถัดไป
+            leaveArmedAt = 0;
             retakeUsed = false;
             photos = [];
             gifClips = []; stopGifSampling();
