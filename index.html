@@ -8557,7 +8557,8 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
         function promoBuildKeys() {
             const box = document.getElementById('promo-pad-keys');
             if (!box || box.childElementCount) return;
-            const KS = "width:min(8.6vw, 60px); height:54px; border-radius:12px; border:1px solid #ccc; background:#f3f3f3; color:#111; font-size:22px; font-weight:bold; cursor:pointer; padding:0;";
+            // กว้างแป้น = (ความกว้างในการ์ด − ช่องไฟ 9 ช่อง) ÷ 10 ไม่เกิน 60px → แถว 10 ปุ่มพอดีการ์ดทุกขนาดจอ (เดิมจอแคบกว่า ~740px แป้นล้นขอบการ์ด)
+            const KS = "width:calc((min(94vw, 720px) - 94px) / 10); max-width:60px; height:54px; border-radius:12px; border:1px solid #ccc; background:#f3f3f3; color:#111; font-size:22px; font-weight:bold; cursor:pointer; padding:0;";
             box.innerHTML = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map(row =>
                 '<div style="display:flex; gap:6px; justify-content:center;">' +
                 row.split('').map(k => `<button onclick="promoPadKey('${k}')" style="${KS}">${k}</button>`).join('') + '</div>').join('');
